@@ -1,0 +1,1040 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local playerGui = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui")
+
+-- File Storage Configuration
+local FILE_NAME = "speedys_script_saver_v1.json"
+
+local appData = {
+	Folders = {
+		{ Name = "Main Scripts", Scripts = {} }
+	},
+	Settings = {
+		RainbowMode = false,
+		AccentColor = { R = 220, G = 38, B = 38 }, -- Classic Red
+		ChainsEnabled = true,
+		GuiSize = "Medium" -- Small, Medium, Big
+	}
+}
+local activeFolderIndex = 1
+
+local function loadData()
+	if isfile and isfile(FILE_NAME) then
+		local success, result = pcall(function()
+			return HttpService:JSONDecode(readfile(FILE_NAME))
+		end)
+		if success and type(result) == "table" and result.Folders then
+			appData = result
+			if not appData.Settings.AccentColor then
+				appData.Settings.AccentColor = { R = 220, G = 38, B = 38 }
+			end
+			if appData.Settings.ChainsEnabled == nil then
+				appData.Settings.ChainsEnabled = true
+			end
+			if not appData.Settings.GuiSize then
+				appData.Settings.GuiSize = "Medium"
+			end
+		end
+	end
+end
+
+local function saveData()
+	if writefile then
+		pcall(function()
+			writefile(FILE_NAME, HttpService:JSONEncode(appData))
+		end)
+	end
+end
+
+loadData()
+
+-- Cleanup Duplicate GUI
+if playerGui:FindFirstChild("SpeedysScriptSaver") then
+	playerGui.SpeedysScriptSaver:Destroy()
+end
+
+-- UI Theme Helper Functions
+local trackedStrokes = {}
+local trackedAccents = {}
+
+local function getAccentColor()
+	local c = appData.Settings.AccentColor
+	return Color3.fromRGB(c.R, c.G, c.B)
+end
+
+local function createCorner(parent, radius)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius or 12)
+	corner.Parent = parent
+	return corner
+end
+
+local function createStroke(parent, color, transparency, thickness)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color or getAccentColor()
+	stroke.Transparency = transparency or 0.4
+	stroke.Thickness = thickness or 1.5
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = parent
+	table.insert(trackedStrokes, stroke)
+	return stroke
+end
+
+local function bindDrag(frame, handle)
+	local dragging, dragStart, startPos
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+			local delta = input.Position - dragStart
+			frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+end
+
+-- GUI Root
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SpeedysScriptSaver"
+screenGui.ResetOnSpawn = false
+screenGui.DisplayOrder = 999
+screenGui.Parent = playerGui
+
+-- SIZES CONFIGURATION
+local sizePresets = {
+	Small  = { Width = 500, Height = 300, FolderWidth = 140, MainWidth = 350, Gap = 10 },
+	Medium = { Width = 620, Height = 360, FolderWidth = 170, MainWidth = 440, Gap = 10 },
+	Big    = { Width = 740, Height = 420, FolderWidth = 200, MainWidth = 530, Gap = 10 }
+}
+
+local function getCurrentSize()
+	return sizePresets[appData.Settings.GuiSize] or sizePresets.Medium
+end
+
+-- MAIN MASTER CONTAINER
+local masterFrame = Instance.new("Frame")
+masterFrame.Name = "MasterContainer"
+local curSize = getCurrentSize()
+masterFrame.Size = UDim2.new(0, curSize.Width, 0, curSize.Height)
+masterFrame.Position = UDim2.new(0.5, -curSize.Width/2, 0.5, -curSize.Height/2)
+masterFrame.BackgroundTransparency = 1
+masterFrame.Active = true
+masterFrame.Parent = screenGui
+
+-- LEFT SIDE: FIXED FOLDERS PANEL
+local folderSide = Instance.new("Frame")
+folderSide.Name = "FolderSide"
+folderSide.Size = UDim2.new(0, curSize.FolderWidth, 1, 0)
+folderSide.Position = UDim2.new(0, 0, 0, 0)
+folderSide.BackgroundColor3 = Color3.fromRGB(25, 8, 8)
+folderSide.BackgroundTransparency = 0.25
+folderSide.BorderSizePixel = 0
+folderSide.ClipsDescendants = true
+folderSide.Parent = masterFrame
+createCorner(folderSide, 14)
+createStroke(folderSide, getAccentColor(), 0.4, 1.5)
+
+local folderHeader = Instance.new("Frame")
+folderHeader.Size = UDim2.new(1, 0, 0, 40)
+folderHeader.BackgroundColor3 = Color3.fromRGB(35, 10, 10)
+folderHeader.BackgroundTransparency = 0.2
+folderHeader.BorderSizePixel = 0
+folderHeader.Parent = folderSide
+createCorner(folderHeader, 14)
+
+local folderTitle = Instance.new("TextLabel")
+folderTitle.Size = UDim2.new(1, -40, 1, 0)
+folderTitle.Position = UDim2.new(0, 10, 0, 0)
+folderTitle.BackgroundTransparency = 1
+folderTitle.Text = "📁 FOLDERS"
+folderTitle.TextColor3 = Color3.fromRGB(255, 230, 230)
+folderTitle.Font = Enum.Font.GothamBold
+folderTitle.TextSize = 11
+folderTitle.TextXAlignment = Enum.TextXAlignment.Left
+folderTitle.Parent = folderHeader
+
+local addFolderBtn = Instance.new("TextButton")
+addFolderBtn.Size = UDim2.new(0, 24, 0, 24)
+addFolderBtn.Position = UDim2.new(1, -30, 0, 8)
+addFolderBtn.BackgroundColor3 = getAccentColor()
+addFolderBtn.Text = "+"
+addFolderBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+addFolderBtn.Font = Enum.Font.GothamBold
+addFolderBtn.TextSize = 14
+addFolderBtn.Parent = folderHeader
+createCorner(addFolderBtn, 6)
+table.insert(trackedAccents, addFolderBtn)
+
+local folderScroll = Instance.new("ScrollingFrame")
+folderScroll.Size = UDim2.new(1, -16, 1, -52)
+folderScroll.Position = UDim2.new(0, 8, 0, 46)
+folderScroll.BackgroundTransparency = 1
+folderScroll.BorderSizePixel = 0
+folderScroll.ScrollBarThickness = 3
+folderScroll.ScrollBarImageColor3 = getAccentColor()
+folderScroll.Parent = folderSide
+
+local folderListLayout = Instance.new("UIListLayout")
+folderListLayout.Parent = folderScroll
+folderListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+folderListLayout.Padding = UDim.new(0, 6)
+
+folderListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	folderScroll.CanvasSize = UDim2.new(0, 0, 0, folderListLayout.AbsoluteContentSize.Y + 6)
+end)
+
+-- RIGHT SIDE: MAIN INTERFACE
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainContent"
+mainFrame.Size = UDim2.new(0, curSize.MainWidth, 1, 0)
+mainFrame.Position = UDim2.new(0, curSize.FolderWidth + curSize.Gap, 0, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 5, 5)
+mainFrame.BackgroundTransparency = 0.25
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = masterFrame
+createCorner(mainFrame, 14)
+createStroke(mainFrame, getAccentColor(), 0.4, 2)
+
+-- REALISTIC & TRANSPARENT MOVING CHAINS BACKGROUND EFFECT
+local chainContainerLeft = Instance.new("Frame")
+chainContainerLeft.Size = UDim2.new(0, 24, 2, 0)
+chainContainerLeft.Position = UDim2.new(0, 4, 0, 0)
+chainContainerLeft.BackgroundTransparency = 1
+chainContainerLeft.ZIndex = 0
+chainContainerLeft.Parent = mainFrame
+
+local chainContainerRight = Instance.new("Frame")
+chainContainerRight.Size = UDim2.new(0, 24, 2, 0)
+chainContainerRight.Position = UDim2.new(1, -28, 0, 0)
+chainContainerRight.BackgroundTransparency = 1
+chainContainerRight.ZIndex = 0
+chainContainerRight.Parent = mainFrame
+
+local function buildChainLinks(container)
+	for i = 0, 30 do
+		local link = Instance.new("TextLabel")
+		link.Size = UDim2.new(1, 0, 0, 20)
+		link.Position = UDim2.new(0, 0, 0, i * 18)
+		link.BackgroundTransparency = 1
+		link.Text = (i % 2 == 0) and "⛓" or "🔗"
+		link.TextColor3 = Color3.fromRGB(150, 40, 40)
+		link.TextTransparency = 0.25
+		link.TextSize = 15
+		link.ZIndex = 1
+		link.Parent = container
+
+		local shadow = Instance.new("TextLabel")
+		shadow.Size = UDim2.new(1, 0, 0, 20)
+		shadow.Position = UDim2.new(0, 1, 0, (i * 18) + 1)
+		shadow.BackgroundTransparency = 1
+		shadow.Text = link.Text
+		shadow.TextColor3 = Color3.fromRGB(0, 0, 0)
+		shadow.TextTransparency = 0.65
+		shadow.TextSize = 15
+		shadow.ZIndex = 0
+		shadow.Parent = container
+	end
+end
+
+buildChainLinks(chainContainerLeft)
+buildChainLinks(chainContainerRight)
+
+local chainOffset = 0
+RunService.RenderStepped:Connect(function(dt)
+	if appData.Settings.ChainsEnabled then
+		chainOffset = (chainOffset + dt * 20) % 18
+		chainContainerLeft.Position = UDim2.new(0, 4, 0, -chainOffset)
+		chainContainerRight.Position = UDim2.new(1, -28, 0, -chainOffset)
+		chainContainerLeft.Visible = true
+		chainContainerRight.Visible = true
+	else
+		chainContainerLeft.Visible = false
+		chainContainerRight.Visible = false
+	end
+
+	if appData.Settings.RainbowMode then
+		local hue = (tick() % 3) / 3
+		local rainbowCol = Color3.fromHSV(hue, 0.85, 1)
+		for _, stroke in ipairs(trackedStrokes) do
+			stroke.Color = rainbowCol
+		end
+		for _, elem in ipairs(trackedAccents) do
+			elem.BackgroundColor3 = rainbowCol
+		end
+	end
+end)
+
+-- MAIN DRAGGABLE HEADER
+local header = Instance.new("Frame")
+header.Name = "Header"
+header.Size = UDim2.new(1, 0, 0, 40)
+header.BackgroundColor3 = Color3.fromRGB(35, 10, 10)
+header.BackgroundTransparency = 0.2
+header.BorderSizePixel = 0
+header.ZIndex = 5
+header.Parent = mainFrame
+createCorner(header, 14)
+bindDrag(masterFrame, header)
+bindDrag(masterFrame, folderHeader)
+
+-- ANIMATED TITLE: SPEEDYS SCRIPT SAVER
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -180, 0, 18)
+titleLabel.Position = UDim2.new(0, 10, 0, 3)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "speedys script saver"
+titleLabel.TextColor3 = Color3.fromRGB(255, 60, 60)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 11
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.ZIndex = 6
+titleLabel.Parent = header
+
+task.spawn(function()
+	local pulse = 0
+	while task.wait(0.03) do
+		pulse = pulse + 0.08
+		local wave = (math.sin(pulse) + 1) / 2
+		titleLabel.TextColor3 = Color3.fromRGB(255, math.floor(50 + wave * 100), math.floor(50 + wave * 100))
+	end
+end)
+
+local dateTimeLabel = Instance.new("TextLabel")
+dateTimeLabel.Size = UDim2.new(1, -70, 0, 16)
+dateTimeLabel.Position = UDim2.new(0, 10, 0, 20)
+dateTimeLabel.BackgroundTransparency = 1
+dateTimeLabel.Text = "00:00:00 AM | Jan 01, 2026"
+dateTimeLabel.TextColor3 = Color3.fromRGB(200, 180, 180)
+dateTimeLabel.Font = Enum.Font.Gotham
+dateTimeLabel.TextSize = 9
+dateTimeLabel.TextXAlignment = Enum.TextXAlignment.Left
+dateTimeLabel.ZIndex = 6
+dateTimeLabel.Parent = header
+
+task.spawn(function()
+	while task.wait(1) do
+		local dateTable = os.date("*t")
+		local formattedDate = os.date("%b %d, %Y")
+		local hour = dateTable.hour
+		local ampm = hour >= 12 and "PM" or "AM"
+		hour = hour % 12
+		if hour == 0 then hour = 12 end
+		local formattedTime = string.format("%02d:%02d:%02d %s", hour, dateTable.min, dateTable.sec, ampm)
+		dateTimeLabel.Text = formattedTime .. "  |  " .. formattedDate
+	end
+end)
+
+local minimizeBtn = Instance.new("TextButton")
+minimizeBtn.Size = UDim2.new(0, 24, 0, 24)
+minimizeBtn.Position = UDim2.new(1, -58, 0, 8)
+minimizeBtn.BackgroundColor3 = Color3.fromRGB(55, 20, 20)
+minimizeBtn.Text = "—"
+minimizeBtn.TextColor3 = Color3.fromRGB(240, 200, 200)
+minimizeBtn.Font = Enum.Font.GothamBold
+minimizeBtn.TextSize = 11
+minimizeBtn.ZIndex = 6
+minimizeBtn.Parent = header
+createCorner(minimizeBtn, 6)
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 24, 0, 24)
+closeBtn.Position = UDim2.new(1, -30, 0, 8)
+closeBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 11
+closeBtn.ZIndex = 6
+closeBtn.Parent = header
+createCorner(closeBtn, 6)
+
+-- NAVIGATION TABS
+local tabBar = Instance.new("Frame")
+tabBar.Size = UDim2.new(1, -20, 0, 28)
+tabBar.Position = UDim2.new(0, 10, 0, 46)
+tabBar.BackgroundTransparency = 1
+tabBar.ZIndex = 5
+tabBar.Parent = mainFrame
+
+local tabScriptsBtn = Instance.new("TextButton")
+tabScriptsBtn.Size = UDim2.new(0.48, 0, 1, 0)
+tabScriptsBtn.Position = UDim2.new(0, 0, 0, 0)
+tabScriptsBtn.BackgroundColor3 = getAccentColor()
+tabScriptsBtn.Text = "Scripts 📜"
+tabScriptsBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+tabScriptsBtn.Font = Enum.Font.GothamBold
+tabScriptsBtn.TextSize = 10
+tabScriptsBtn.ZIndex = 6
+tabScriptsBtn.Parent = tabBar
+createCorner(tabScriptsBtn, 6)
+table.insert(trackedAccents, tabScriptsBtn)
+
+local tabSettingsBtn = Instance.new("TextButton")
+tabSettingsBtn.Size = UDim2.new(0.48, 0, 1, 0)
+tabSettingsBtn.Position = UDim2.new(0.52, 0, 0, 0)
+tabSettingsBtn.BackgroundColor3 = Color3.fromRGB(45, 15, 15)
+tabSettingsBtn.Text = "Settings ⚙"
+tabSettingsBtn.TextColor3 = Color3.fromRGB(220, 180, 180)
+tabSettingsBtn.Font = Enum.Font.GothamBold
+tabSettingsBtn.TextSize = 10
+tabSettingsBtn.ZIndex = 6
+tabSettingsBtn.Parent = tabBar
+createCorner(tabSettingsBtn, 6)
+
+-- VIEW 1: SCRIPTS CONTAINER
+local scriptsView = Instance.new("Frame")
+scriptsView.Size = UDim2.new(1, 0, 1, -80)
+scriptsView.Position = UDim2.new(0, 0, 0, 80)
+scriptsView.BackgroundTransparency = 1
+scriptsView.ZIndex = 2
+scriptsView.Parent = mainFrame
+
+local scriptSubHeader = Instance.new("Frame")
+scriptSubHeader.Size = UDim2.new(1, -20, 0, 28)
+scriptSubHeader.Position = UDim2.new(0, 10, 0, 0)
+scriptSubHeader.BackgroundTransparency = 1
+scriptSubHeader.Parent = scriptsView
+
+local folderTitleLabel = Instance.new("TextLabel")
+folderTitleLabel.Size = UDim2.new(1, -40, 1, 0)
+folderTitleLabel.BackgroundTransparency = 1
+folderTitleLabel.Text = "Folder: Main Scripts"
+folderTitleLabel.TextColor3 = Color3.fromRGB(255, 220, 220)
+folderTitleLabel.Font = Enum.Font.GothamBold
+folderTitleLabel.TextSize = 11
+folderTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+folderTitleLabel.Parent = scriptSubHeader
+
+local addScriptBtn = Instance.new("TextButton")
+addScriptBtn.Size = UDim2.new(0, 26, 0, 26)
+addScriptBtn.Position = UDim2.new(1, -26, 0, 0)
+addScriptBtn.BackgroundColor3 = getAccentColor()
+addScriptBtn.Text = "+"
+addScriptBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+addScriptBtn.Font = Enum.Font.GothamBold
+addScriptBtn.TextSize = 15
+addScriptBtn.Parent = scriptSubHeader
+createCorner(addScriptBtn, 6)
+table.insert(trackedAccents, addScriptBtn)
+
+local scriptScroll = Instance.new("ScrollingFrame")
+scriptScroll.Size = UDim2.new(1, -20, 1, -38)
+scriptScroll.Position = UDim2.new(0, 10, 0, 32)
+scriptScroll.BackgroundTransparency = 1
+scriptScroll.BorderSizePixel = 0
+scriptScroll.ScrollBarThickness = 3
+scriptScroll.ScrollBarImageColor3 = getAccentColor()
+scriptScroll.Parent = scriptsView
+
+local scriptListLayout = Instance.new("UIListLayout")
+scriptListLayout.Parent = scriptScroll
+scriptListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+scriptListLayout.Padding = UDim.new(0, 6)
+
+scriptListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	scriptScroll.CanvasSize = UDim2.new(0, 0, 0, scriptListLayout.AbsoluteContentSize.Y + 6)
+end)
+
+-- VIEW 2: SETTINGS CONTAINER
+local settingsScroll = Instance.new("ScrollingFrame")
+settingsScroll.Size = UDim2.new(1, -20, 1, -85)
+settingsScroll.Position = UDim2.new(0, 10, 0, 80)
+settingsScroll.BackgroundTransparency = 1
+settingsScroll.BorderSizePixel = 0
+settingsScroll.ScrollBarThickness = 3
+settingsScroll.Visible = false
+settingsScroll.ZIndex = 5
+settingsScroll.Active = true
+settingsScroll.Parent = mainFrame
+
+local settingsLayout = Instance.new("UIListLayout")
+settingsLayout.Parent = settingsScroll
+settingsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+settingsLayout.Padding = UDim.new(0, 8)
+
+settingsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	settingsScroll.CanvasSize = UDim2.new(0, 0, 0, settingsLayout.AbsoluteContentSize.Y + 12)
+end)
+
+-- GUI Size Selector Setting
+local sizeLabel = Instance.new("TextLabel")
+sizeLabel.Size = UDim2.new(1, 0, 0, 18)
+sizeLabel.BackgroundTransparency = 1
+sizeLabel.Text = "GUI Scale Size:"
+sizeLabel.TextColor3 = Color3.fromRGB(240, 220, 220)
+sizeLabel.Font = Enum.Font.GothamMedium
+sizeLabel.TextSize = 10
+sizeLabel.TextXAlignment = Enum.TextXAlignment.Left
+sizeLabel.LayoutOrder = 1
+sizeLabel.ZIndex = 6
+sizeLabel.Parent = settingsScroll
+
+local sizeBtnContainer = Instance.new("Frame")
+sizeBtnContainer.Size = UDim2.new(1, 0, 0, 30)
+sizeBtnContainer.BackgroundColor3 = Color3.fromRGB(35, 12, 12)
+sizeBtnContainer.LayoutOrder = 2
+sizeBtnContainer.ZIndex = 6
+sizeBtnContainer.Parent = settingsScroll
+createCorner(sizeBtnContainer, 8)
+
+local sizesList = {"Small", "Medium", "Big"}
+
+local function applyGuiSize(szName)
+	appData.Settings.GuiSize = szName
+	local s = sizePresets[szName]
+	masterFrame.Size = UDim2.new(0, s.Width, 0, s.Height)
+	folderSide.Size = UDim2.new(0, s.FolderWidth, 1, 0)
+	mainFrame.Size = UDim2.new(0, s.MainWidth, 1, 0)
+	mainFrame.Position = UDim2.new(0, s.FolderWidth + s.Gap, 0, 0)
+
+	for _, child in ipairs(sizeBtnContainer:GetChildren()) do
+		if child:IsA("TextButton") then
+			child.BackgroundColor3 = (child.Text == szName) and getAccentColor() or Color3.fromRGB(55, 20, 20)
+		end
+	end
+	saveData()
+end
+
+for i, sz in ipairs(sizesList) do
+	local szBtn = Instance.new("TextButton")
+	szBtn.Size = UDim2.new(0.31, 0, 0.8, 0)
+	szBtn.Position = UDim2.new((i - 1) * 0.33 + 0.015, 0, 0.1, 0)
+	szBtn.BackgroundColor3 = appData.Settings.GuiSize == sz and getAccentColor() or Color3.fromRGB(55, 20, 20)
+	szBtn.Text = sz
+	szBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	szBtn.Font = Enum.Font.GothamBold
+	szBtn.TextSize = 10
+	szBtn.ZIndex = 7
+	szBtn.Parent = sizeBtnContainer
+	createCorner(szBtn, 6)
+
+	szBtn.Activated:Connect(function()
+		applyGuiSize(sz)
+	end)
+end
+
+-- Chains Toggle
+local chainsToggleBtn = Instance.new("TextButton")
+chainsToggleBtn.Size = UDim2.new(1, 0, 0, 30)
+chainsToggleBtn.BackgroundColor3 = appData.Settings.ChainsEnabled and Color3.fromRGB(34, 197, 94) or Color3.fromRGB(220, 38, 38)
+chainsToggleBtn.Text = "Background Chains: " .. (appData.Settings.ChainsEnabled and "ENABLED" or "DISABLED")
+chainsToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+chainsToggleBtn.Font = Enum.Font.GothamBold
+chainsToggleBtn.TextSize = 10
+chainsToggleBtn.LayoutOrder = 3
+chainsToggleBtn.ZIndex = 6
+chainsToggleBtn.Parent = settingsScroll
+createCorner(chainsToggleBtn, 8)
+
+chainsToggleBtn.Activated:Connect(function()
+	appData.Settings.ChainsEnabled = not appData.Settings.ChainsEnabled
+	chainsToggleBtn.Text = "Background Chains: " .. (appData.Settings.ChainsEnabled and "ENABLED" or "DISABLED")
+	chainsToggleBtn.BackgroundColor3 = appData.Settings.ChainsEnabled and Color3.fromRGB(34, 197, 94) or Color3.fromRGB(220, 38, 38)
+	saveData()
+end)
+
+-- Rainbow Mode Toggle
+local rainbowToggleBtn = Instance.new("TextButton")
+rainbowToggleBtn.Size = UDim2.new(1, 0, 0, 30)
+rainbowToggleBtn.BackgroundColor3 = appData.Settings.RainbowMode and Color3.fromRGB(34, 197, 94) or Color3.fromRGB(55, 20, 20)
+rainbowToggleBtn.Text = "Rainbow GUI: " .. (appData.Settings.RainbowMode and "ENABLED" or "DISABLED")
+rainbowToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+rainbowToggleBtn.Font = Enum.Font.GothamBold
+rainbowToggleBtn.TextSize = 10
+rainbowToggleBtn.LayoutOrder = 4
+rainbowToggleBtn.ZIndex = 6
+rainbowToggleBtn.Parent = settingsScroll
+createCorner(rainbowToggleBtn, 8)
+
+rainbowToggleBtn.Activated:Connect(function()
+	appData.Settings.RainbowMode = not appData.Settings.RainbowMode
+	rainbowToggleBtn.Text = "Rainbow GUI: " .. (appData.Settings.RainbowMode and "ENABLED" or "DISABLED")
+	rainbowToggleBtn.BackgroundColor3 = appData.Settings.RainbowMode and Color3.fromRGB(34, 197, 94) or Color3.fromRGB(55, 20, 20)
+	saveData()
+end)
+
+-- Custom Color Palette Picker
+local colorPickerLabel = Instance.new("TextLabel")
+colorPickerLabel.Size = UDim2.new(1, 0, 0, 18)
+colorPickerLabel.BackgroundTransparency = 1
+colorPickerLabel.Text = "Custom GUI Theme Color:"
+colorPickerLabel.TextColor3 = Color3.fromRGB(240, 220, 220)
+colorPickerLabel.Font = Enum.Font.GothamMedium
+colorPickerLabel.TextSize = 10
+colorPickerLabel.TextXAlignment = Enum.TextXAlignment.Left
+colorPickerLabel.LayoutOrder = 5
+colorPickerLabel.ZIndex = 6
+colorPickerLabel.Parent = settingsScroll
+
+local colorGrid = Instance.new("Frame")
+colorGrid.Size = UDim2.new(1, 0, 0, 30)
+colorGrid.BackgroundTransparency = 1
+colorGrid.LayoutOrder = 6
+colorGrid.ZIndex = 6
+colorGrid.Parent = settingsScroll
+
+local presetColors = {
+	{ Name = "Red", Color = Color3.fromRGB(220, 38, 38) },
+	{ Name = "Cyan", Color = Color3.fromRGB(6, 182, 212) },
+	{ Name = "Purple", Color = Color3.fromRGB(168, 85, 247) },
+	{ Name = "Green", Color = Color3.fromRGB(34, 197, 94) },
+	{ Name = "Gold", Color = Color3.fromRGB(234, 179, 8) },
+	{ Name = "Pink", Color = Color3.fromRGB(236, 72, 153) }
+}
+
+local function applyThemeColor(col3)
+	appData.Settings.AccentColor = { R = math.floor(col3.R * 255), G = math.floor(col3.G * 255), B = math.floor(col3.B * 255) }
+	for _, stroke in ipairs(trackedStrokes) do
+		stroke.Color = col3
+	end
+	for _, elem in ipairs(trackedAccents) do
+		elem.BackgroundColor3 = col3
+	end
+	folderScroll.ScrollBarImageColor3 = col3
+	scriptScroll.ScrollBarImageColor3 = col3
+	saveData()
+end
+
+for i, p in ipairs(presetColors) do
+	local cBtn = Instance.new("TextButton")
+	cBtn.Size = UDim2.new(0.15, 0, 0.9, 0)
+	cBtn.Position = UDim2.new((i - 1) * 0.165, 0, 0, 0)
+	cBtn.BackgroundColor3 = p.Color
+	cBtn.Text = ""
+	cBtn.ZIndex = 7
+	cBtn.Parent = colorGrid
+	createCorner(cBtn, 6)
+
+	cBtn.Activated:Connect(function()
+		applyThemeColor(p.Color)
+	end)
+end
+
+-- CREDITS TAB AT THE BOTTOM
+local creditsFrame = Instance.new("Frame")
+creditsFrame.Size = UDim2.new(1, 0, 0, 60)
+creditsFrame.BackgroundColor3 = Color3.fromRGB(35, 10, 10)
+creditsFrame.BackgroundTransparency = 0.3
+creditsFrame.LayoutOrder = 7
+creditsFrame.ZIndex = 6
+creditsFrame.Parent = settingsScroll
+createCorner(creditsFrame, 8)
+createStroke(creditsFrame, getAccentColor(), 0.5, 1)
+
+local creditsHeader = Instance.new("TextLabel")
+creditsHeader.Size = UDim2.new(1, 0, 0, 18)
+creditsHeader.Position = UDim2.new(0, 0, 0, 6)
+creditsHeader.BackgroundTransparency = 1
+creditsHeader.Text = "— CREDITS —"
+creditsHeader.TextColor3 = Color3.fromRGB(255, 100, 100)
+creditsHeader.Font = Enum.Font.GothamBold
+creditsHeader.TextSize = 10
+creditsHeader.ZIndex = 7
+creditsHeader.Parent = creditsFrame
+
+local creditsText = Instance.new("TextLabel")
+creditsText.Size = UDim2.new(1, -12, 0, 30)
+creditsText.Position = UDim2.new(0, 6, 0, 24)
+creditsText.BackgroundTransparency = 1
+creditsText.Text = "Created for speedys script saver\nTikTok: @speedy_modder • Script Hub Engine"
+creditsText.TextColor3 = Color3.fromRGB(220, 190, 190)
+creditsText.Font = Enum.Font.Gotham
+creditsText.TextSize = 9
+creditsText.ZIndex = 7
+creditsText.Parent = creditsFrame
+
+-- TAB SWITCHING SYSTEM
+tabScriptsBtn.Activated:Connect(function()
+	scriptsView.Visible = true
+	settingsScroll.Visible = false
+	tabScriptsBtn.BackgroundColor3 = getAccentColor()
+	tabScriptsBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	tabSettingsBtn.BackgroundColor3 = Color3.fromRGB(45, 15, 15)
+	tabSettingsBtn.TextColor3 = Color3.fromRGB(220, 180, 180)
+end)
+
+tabSettingsBtn.Activated:Connect(function()
+	scriptsView.Visible = false
+	settingsScroll.Visible = true
+	tabSettingsBtn.BackgroundColor3 = getAccentColor()
+	tabSettingsBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	tabScriptsBtn.BackgroundColor3 = Color3.fromRGB(45, 15, 15)
+	tabScriptsBtn.TextColor3 = Color3.fromRGB(220, 180, 180)
+end)
+
+-- MODAL PROMPT SYSTEM
+local modalOverlay = Instance.new("Frame")
+modalOverlay.Size = UDim2.new(1, 0, 1, 0)
+modalOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+modalOverlay.BackgroundTransparency = 0.5
+modalOverlay.Visible = false
+modalOverlay.ZIndex = 20
+modalOverlay.Parent = screenGui
+
+local modalBox = Instance.new("Frame")
+modalBox.Size = UDim2.new(0, 260, 0, 180)
+modalBox.AnchorPoint = Vector2.new(0.5, 0.5)
+modalBox.Position = UDim2.new(0.5, 0, 0.5, 0)
+modalBox.BackgroundColor3 = Color3.fromRGB(30, 10, 10)
+modalBox.ZIndex = 21
+modalBox.Parent = modalOverlay
+createCorner(modalBox, 10)
+createStroke(modalBox, getAccentColor(), 0.5, 1.5)
+
+local modalTitle = Instance.new("TextLabel")
+modalTitle.Size = UDim2.new(1, -16, 0, 20)
+modalTitle.Position = UDim2.new(0, 8, 0, 6)
+modalTitle.BackgroundTransparency = 1
+modalTitle.Text = "Prompt"
+modalTitle.TextColor3 = Color3.fromRGB(255, 230, 230)
+modalTitle.Font = Enum.Font.GothamBold
+modalTitle.TextSize = 11
+modalTitle.ZIndex = 22
+modalTitle.Parent = modalBox
+
+local modalInput1 = Instance.new("TextBox")
+modalInput1.Size = UDim2.new(1, -16, 0, 22)
+modalInput1.Position = UDim2.new(0, 8, 0, 28)
+modalInput1.BackgroundColor3 = Color3.fromRGB(45, 15, 15)
+modalInput1.PlaceholderText = "Name..."
+modalInput1.PlaceholderColor3 = Color3.fromRGB(150, 100, 100)
+modalInput1.Text = ""
+modalInput1.TextColor3 = Color3.fromRGB(255, 255, 255)
+modalInput1.Font = Enum.Font.Gotham
+modalInput1.TextSize = 10
+modalInput1.ZIndex = 22
+modalInput1.Parent = modalBox
+createCorner(modalInput1, 5)
+
+local modalInput2 = Instance.new("TextBox")
+modalInput2.Size = UDim2.new(1, -16, 0, 85)
+modalInput2.Position = UDim2.new(0, 8, 0, 53)
+modalInput2.BackgroundColor3 = Color3.fromRGB(45, 15, 15)
+modalInput2.PlaceholderText = "Paste Lua Script Here..."
+modalInput2.PlaceholderColor3 = Color3.fromRGB(150, 100, 100)
+modalInput2.Text = ""
+modalInput2.MultiLine = true
+modalInput2.ClearTextOnFocus = false
+modalInput2.TextXAlignment = Enum.TextXAlignment.Left
+modalInput2.TextYAlignment = Enum.TextYAlignment.Top
+modalInput2.TextColor3 = Color3.fromRGB(255, 255, 255)
+modalInput2.Font = Enum.Font.Code
+modalInput2.TextSize = 9
+modalInput2.ZIndex = 22
+modalInput2.Parent = modalBox
+createCorner(modalInput2, 5)
+
+local modalConfirmBtn = Instance.new("TextButton")
+modalConfirmBtn.Size = UDim2.new(0.46, -4, 0, 22)
+modalConfirmBtn.Position = UDim2.new(0.04, 0, 1, -28)
+modalConfirmBtn.BackgroundColor3 = getAccentColor()
+modalConfirmBtn.Text = "Confirm"
+modalConfirmBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+modalConfirmBtn.Font = Enum.Font.GothamBold
+modalConfirmBtn.TextSize = 10
+modalConfirmBtn.ZIndex = 22
+modalConfirmBtn.Parent = modalBox
+createCorner(modalConfirmBtn, 5)
+table.insert(trackedAccents, modalConfirmBtn)
+
+local modalCancelBtn = Instance.new("TextButton")
+modalCancelBtn.Size = UDim2.new(0.46, -4, 0, 22)
+modalCancelBtn.Position = UDim2.new(0.5, 4, 1, -28)
+modalCancelBtn.BackgroundColor3 = Color3.fromRGB(60, 20, 20)
+modalCancelBtn.Text = "Cancel"
+modalCancelBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+modalCancelBtn.Font = Enum.Font.GothamBold
+modalCancelBtn.TextSize = 10
+modalCancelBtn.ZIndex = 22
+modalCancelBtn.Parent = modalBox
+createCorner(modalCancelBtn, 5)
+
+local onPromptSubmit = nil
+
+local function openPrompt(titleText, place1, place2, isDelete, callback)
+	modalTitle.Text = titleText
+	modalInput1.Text = ""
+	modalInput1.PlaceholderText = place1 or "Name..."
+	modalInput1.Visible = (place1 ~= nil)
+	
+	modalInput2.Text = ""
+	modalInput2.PlaceholderText = place2 or "Lua Script Code..."
+	modalInput2.Visible = (place2 ~= nil)
+
+	if isDelete then
+		modalBox.Size = UDim2.new(0, 220, 0, 75)
+		modalConfirmBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+		modalConfirmBtn.Text = "Delete"
+	elseif place2 then
+		modalBox.Size = UDim2.new(0, 260, 0, 180)
+		modalConfirmBtn.BackgroundColor3 = getAccentColor()
+		modalConfirmBtn.Text = "Save"
+	else
+		modalBox.Size = UDim2.new(0, 220, 0, 88)
+		modalConfirmBtn.BackgroundColor3 = getAccentColor()
+		modalConfirmBtn.Text = "Confirm"
+	end
+
+	onPromptSubmit = callback
+	modalOverlay.Visible = true
+end
+
+modalConfirmBtn.Activated:Connect(function()
+	if onPromptSubmit then
+		onPromptSubmit(modalInput1.Text, modalInput2.Text)
+		onPromptSubmit = nil
+	end
+	modalOverlay.Visible = false
+end)
+
+modalCancelBtn.Activated:Connect(function()
+	onPromptSubmit = nil
+	modalOverlay.Visible = false
+end)
+
+-- SCRIPT EXECUTION ENGINE
+local function executeScript(code)
+	if not code or code == "" then return end
+	local func, err
+	if loadstring then
+		func, err = loadstring(code)
+	end
+	
+	if func then
+		task.spawn(func)
+	else
+		warn("[Script Saver Error]: " .. tostring(err))
+	end
+end
+
+-- RENDER LOGIC
+local renderScripts, renderFolders
+
+renderScripts = function()
+	for _, child in ipairs(scriptScroll:GetChildren()) do
+		if child:IsA("Frame") then child:Destroy() end
+	end
+
+	local activeFolder = appData.Folders[activeFolderIndex]
+	if not activeFolder then return end
+	folderTitleLabel.Text = "Folder: " .. activeFolder.Name
+
+	for index, item in ipairs(activeFolder.Scripts) do
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, -6, 0, 36)
+		card.BackgroundColor3 = Color3.fromRGB(35, 12, 12)
+		card.BackgroundTransparency = 0.3
+		card.Parent = scriptScroll
+		createCorner(card, 8)
+		createStroke(card, Color3.fromRGB(80, 25, 25), 0.5, 1)
+
+		local runBtn = Instance.new("TextButton")
+		runBtn.Size = UDim2.new(0, 24, 0, 24)
+		runBtn.Position = UDim2.new(0, 6, 0, 6)
+		runBtn.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+		runBtn.Text = "▶"
+		runBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		runBtn.Font = Enum.Font.GothamBold
+		runBtn.TextSize = 10
+		runBtn.Parent = card
+		createCorner(runBtn, 6)
+
+		runBtn.Activated:Connect(function()
+			executeScript(item.Code)
+		end)
+
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(1, -125, 1, 0)
+		label.Position = UDim2.new(0, 36, 0, 0)
+		label.BackgroundTransparency = 1
+		label.Text = item.Name
+		label.TextColor3 = Color3.fromRGB(255, 230, 230)
+		label.Font = Enum.Font.GothamMedium
+		label.TextSize = 11
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		label.Parent = card
+
+		local editBtn = Instance.new("TextButton")
+		editBtn.Size = UDim2.new(0, 24, 0, 24)
+		editBtn.Position = UDim2.new(1, -82, 0, 6)
+		editBtn.BackgroundColor3 = Color3.fromRGB(55, 20, 20)
+		editBtn.Text = "✏️"
+		editBtn.TextSize = 10
+		editBtn.Parent = card
+		createCorner(editBtn, 6)
+
+		editBtn.Activated:Connect(function()
+			openPrompt("Edit Script", "Name...", "Script Code...", false, function(newName, newCode)
+				if newName and newName ~= "" then item.Name = newName end
+				if newCode and newCode ~= "" then item.Code = newCode end
+				saveData()
+				renderScripts()
+			end)
+			modalInput1.Text = item.Name
+			modalInput2.Text = item.Code or ""
+		end)
+
+		local copyBtn = Instance.new("TextButton")
+		copyBtn.Size = UDim2.new(0, 24, 0, 24)
+		copyBtn.Position = UDim2.new(1, -54, 0, 6)
+		copyBtn.BackgroundColor3 = Color3.fromRGB(55, 20, 20)
+		copyBtn.Text = "📋"
+		copyBtn.TextSize = 10
+		copyBtn.Parent = card
+		createCorner(copyBtn, 6)
+
+		copyBtn.Activated:Connect(function()
+			if setclipboard then
+				setclipboard(tostring(item.Code or ""))
+				copyBtn.Text = "✓"
+				task.wait(1)
+				copyBtn.Text = "📋"
+			end
+		end)
+
+		local delBtn = Instance.new("TextButton")
+		delBtn.Size = UDim2.new(0, 24, 0, 24)
+		delBtn.Position = UDim2.new(1, -26, 0, 6)
+		delBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+		delBtn.Text = "🗑"
+		delBtn.TextSize = 10
+		delBtn.Parent = card
+		createCorner(delBtn, 6)
+
+		delBtn.Activated:Connect(function()
+			openPrompt("Delete Script '" .. item.Name .. "'?", nil, nil, true, function()
+				table.remove(activeFolder.Scripts, index)
+				saveData()
+				renderScripts()
+			end)
+		end)
+	end
+end
+
+renderFolders = function()
+	for _, child in ipairs(folderScroll:GetChildren()) do
+		if child:IsA("Frame") then child:Destroy() end
+	end
+
+	for index, folder in ipairs(appData.Folders) do
+		local fCard = Instance.new("Frame")
+		fCard.Size = UDim2.new(1, -6, 0, 32)
+		fCard.BackgroundColor3 = (index == activeFolderIndex) and getAccentColor() or Color3.fromRGB(35, 12, 12)
+		fCard.BackgroundTransparency = 0.2
+		fCard.Parent = folderScroll
+		createCorner(fCard, 8)
+		createStroke(fCard, Color3.fromRGB(80, 25, 25), 0.5, 1)
+
+		if index == activeFolderIndex then
+			table.insert(trackedAccents, fCard)
+		end
+
+		local fSelectBtn = Instance.new("TextButton")
+		fSelectBtn.Size = UDim2.new(1, -28, 1, 0)
+		fSelectBtn.Position = UDim2.new(0, 6, 0, 0)
+		fSelectBtn.BackgroundTransparency = 1
+		fSelectBtn.Text = folder.Name .. " (" .. tostring(#folder.Scripts) .. ")"
+		fSelectBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		fSelectBtn.Font = Enum.Font.GothamMedium
+		fSelectBtn.TextSize = 10
+		fSelectBtn.TextXAlignment = Enum.TextXAlignment.Left
+		fSelectBtn.Parent = fCard
+
+		fSelectBtn.Activated:Connect(function()
+			activeFolderIndex = index
+			renderFolders()
+			renderScripts()
+		end)
+
+		if #appData.Folders > 1 then
+			local fDelBtn = Instance.new("TextButton")
+			fDelBtn.Size = UDim2.new(0, 20, 0, 20)
+			fDelBtn.Position = UDim2.new(1, -22, 0, 6)
+			fDelBtn.BackgroundColor3 = Color3.fromRGB(220, 38, 38)
+			fDelBtn.Text = "✕"
+			fDelBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			fDelBtn.Font = Enum.Font.GothamBold
+			fDelBtn.TextSize = 9
+			fDelBtn.Parent = fCard
+			createCorner(fDelBtn, 5)
+
+			fDelBtn.Activated:Connect(function()
+				openPrompt("Delete folder '" .. folder.Name .. "'?", nil, nil, true, function()
+					table.remove(appData.Folders, index)
+					if activeFolderIndex > #appData.Folders then
+						activeFolderIndex = #appData.Folders
+					end
+					saveData()
+					renderFolders()
+					renderScripts()
+				end)
+			end)
+		end
+	end
+end
+
+addFolderBtn.Activated:Connect(function()
+	openPrompt("New Folder", "Folder Name...", nil, false, function(name)
+		if name and name ~= "" then
+			table.insert(appData.Folders, { Name = name, Scripts = {} })
+			activeFolderIndex = #appData.Folders
+			saveData()
+			renderFolders()
+			renderScripts()
+		end
+	end)
+end)
+
+addScriptBtn.Activated:Connect(function()
+	openPrompt("New Script", "Script Title...", "Paste Lua Script Here...", false, function(name, code)
+		if name and name ~= "" and code then
+			table.insert(appData.Folders[activeFolderIndex].Scripts, { Name = name, Code = code })
+			saveData()
+			renderScripts()
+		end
+	end)
+end)
+
+renderFolders()
+renderScripts()
+
+closeBtn.Activated:Connect(function()
+	screenGui:Destroy()
+end)
+
+local isMinimized = false
+minimizeBtn.Activated:Connect(function()
+	isMinimized = not isMinimized
+
+	tabBar.Visible = not isMinimized
+	scriptsView.Visible = not isMinimized and (settingsScroll.Visible == false)
+	settingsScroll.Visible = not isMinimized and (scriptsView.Visible == false)
+	folderScroll.Visible = not isMinimized
+
+	local s = getCurrentSize()
+	if isMinimized then
+		masterFrame.Size = UDim2.new(0, s.Width, 0, 40)
+		mainFrame.Size = UDim2.new(0, s.MainWidth, 0, 40)
+		folderSide.Size = UDim2.new(0, s.FolderWidth, 0, 40)
+	else
+		masterFrame.Size = UDim2.new(0, s.Width, 0, s.Height)
+		mainFrame.Size = UDim2.new(0, s.MainWidth, 1, 0)
+		folderSide.Size = UDim2.new(0, s.FolderWidth, 1, 0)
+	end
+end)
